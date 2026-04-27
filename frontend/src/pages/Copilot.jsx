@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
-import { copilotResponses, suppliers, industries, alerts } from '../data/dummyData'
 import { queryCopilot, queryCopilotStream } from '../lib/api'
+import useCompanyScope from '../hooks/useCompanyScope'
+import useScopedAlerts from '../hooks/useScopedAlerts'
 
 const CHAT_STORAGE_KEY = 'resilio_copilot_chats_v1'
 const ACTIVE_CHAT_STORAGE_KEY = 'resilio_copilot_active_chat_v1'
@@ -12,7 +13,7 @@ function isLegacyStarterMessage(text) {
   return (
     normalized === 'start the converstaion' ||
     normalized === 'start the conversation' ||
-    normalized.includes('supply chain copilot ready')
+    normalized.includes('transit logistics copilot ready')
   )
 }
 
@@ -72,12 +73,12 @@ function formatTime(value) {
 }
 
 const SUGGESTED_QUESTIONS = [
-  'Which suppliers are highest risk right now?',
-  'Analyze pharmaceutical supply chain risks',
-  'What could disrupt semiconductor supply?',
-  'Which industries need immediate attention?',
-  'Find hidden dependencies in automotive sector',
-  'What is the risk level for energy supply?',
+  'Which hubs have the highest congestion risk?',
+  'Analyze disruptions on Asia-Europe trade lanes',
+  'What could disrupt Pacific shipping routes?',
+  'Which corridors need immediate rerouting?',
+  'Find bottleneck hubs in my transit network',
+  'What is the risk for Mediterranean sea routes?',
 ]
 
 const SECTION_HEADING_RE = /^\*{0,2}(Summary|Key Insights|Recommendations)\s*[—\-]\*{0,2}\s*$/i
@@ -151,7 +152,13 @@ function extractCopilotText(apiRes) {
   return text.trim()
 }
 
+function getLocalCopilotFallback(query) {
+  return `I can help with hub congestion, route disruptions, bottleneck detection, alternative routing, and transit simulations. Try asking: "${query.trim() ? `Based on my transit network, ${query.trim()}` : 'Which hub in my network is highest risk and what rerouting options exist?'}"`
+}
+
 export default function Copilot() {
+  const { suppliers } = useCompanyScope()
+  const { activeAlerts } = useScopedAlerts()
   const [conversations, setConversations] = useState(() => {
     try {
       const parsed = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]')
@@ -171,6 +178,7 @@ export default function Copilot() {
   const activeConversation = conversations.find(c => c.id === activeConversationId) || orderedConversations[0] || null
   const messages = activeConversation?.messages || []
   const loading = activeConversation ? loadingConversationId === activeConversation.id : false
+  const industries = [...new Set(suppliers.map((supplier) => supplier.industry))]
 
   useEffect(() => {
     if (!activeConversation && conversations.length > 0) {
@@ -280,20 +288,16 @@ export default function Copilot() {
 
       if (!streamedContent.trim()) {
         const apiRes = await queryCopilot(query)
-        const response = extractCopilotText(apiRes) || 'I could not generate a response right now. Please try again.'
+        const response = extractCopilotText(apiRes) || getLocalCopilotFallback(query)
         upsertMessage(conversationId, aiMsgId, response)
       }
     } catch {
       try {
         const apiRes = await queryCopilot(query)
-        const response = extractCopilotText(apiRes) || 'I could not generate a response right now. Please try again.'
+        const response = extractCopilotText(apiRes) || getLocalCopilotFallback(query)
         upsertMessage(conversationId, aiMsgId, response)
       } catch {
-        upsertMessage(
-          conversationId,
-          aiMsgId,
-          'I’m having trouble reaching the AI service right now. Please check that the backend is running and try again.'
-        )
+        upsertMessage(conversationId, aiMsgId, getLocalCopilotFallback(query))
       }
     }
 
@@ -315,8 +319,8 @@ export default function Copilot() {
           ✦
         </div>
         <div>
-          <h2 className="font-bold text-white">Supply Chain Copilot</h2>
-          <p className="text-xs text-slate-400">{activeConversation?.title || 'AI-powered supply chain intelligence'}</p>
+          <h2 className="font-bold text-white">Transit Logistics Copilot</h2>
+          <p className="text-xs text-slate-400">{activeConversation?.title || 'AI-powered transit logistics intelligence'}</p>
         </div>
         <div className="ml-auto flex items-center gap-2">
           <button onClick={startNewChat} className="btn-secondary text-xs px-3 py-1.5">+ New Chat</button>
@@ -362,7 +366,7 @@ export default function Copilot() {
                     <div className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '150ms' }}></div>
                     <div className="w-2 h-2 rounded-full bg-slate-400 animate-bounce" style={{ animationDelay: '300ms' }}></div>
                   </div>
-                  <span className="text-xs text-slate-500">Analyzing supply chain data...</span>
+                  <span className="text-xs text-slate-500">Analyzing transit network data...</span>
                 </div>
               </div>
             )}
@@ -377,7 +381,7 @@ export default function Copilot() {
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask Supply Chain Copilot anything... (Enter to send)"
+                placeholder="Ask Transit Copilot anything... (Enter to send)"
                 rows={2}
                 className="input-field flex-1 resize-none"
               />
@@ -450,10 +454,10 @@ export default function Copilot() {
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Data Context</h4>
             <div className="space-y-1.5 text-xs">
               {[
-                { label: 'Suppliers loaded', value: suppliers.length.toString(), color: 'text-blue-400' },
-                { label: 'Industries tracked', value: industries.length.toString(), color: 'text-blue-400' },
-                { label: 'Active alerts', value: alerts.filter(a => a.status === 'active').length.toString(), color: 'text-red-400' },
-                { label: 'High risk suppliers', value: suppliers.filter(s => s.riskScore >= 70).length.toString(), color: 'text-red-400' },
+                { label: 'Hubs loaded', value: suppliers.length.toString(), color: 'text-blue-400' },
+                { label: 'Corridors tracked', value: industries.length.toString(), color: 'text-blue-400' },
+                { label: 'Active alerts', value: activeAlerts.length.toString(), color: 'text-red-400' },
+                { label: 'High risk hubs', value: suppliers.filter(s => s.riskScore >= 70).length.toString(), color: 'text-red-400' },
                 { label: 'Model accuracy', value: '91%', color: 'text-emerald-400' },
               ].map(item => (
                 <div key={item.label} className="flex justify-between">

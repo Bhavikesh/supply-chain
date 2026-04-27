@@ -9,7 +9,7 @@ import {
 } from 'recharts';
 
 function RiskBar({ value }) {
-  const color = value >= 70 ? '#ef4444' : value >= 40 ? '#f59e0b' : '#10b981';
+  const color = value >= 80 ? '#ef4444' : value >= 40 ? '#f59e0b' : '#10b981';
   return (
     <div className="flex items-center gap-2">
       <div className="flex-1 h-1.5 bg-[#1e3050] rounded-full overflow-hidden">
@@ -90,7 +90,7 @@ export default function RiskScoring() {
               <Tooltip contentStyle={{ background: '#0d1526', border: '1px solid #1e3050', borderRadius: 8, fontSize: 12 }} />
               <Bar dataKey="score" radius={[3, 3, 0, 0]}>
                 {barData.map((entry, i) => (
-                  <Cell key={i} fill={entry.score >= 70 ? '#ef4444' : entry.score >= 40 ? '#f59e0b' : '#10b981'} fillOpacity={0.8} />
+                  <Cell key={i} fill={entry.score >= 80 ? '#ef4444' : entry.score >= 40 ? '#f59e0b' : '#10b981'} fillOpacity={0.8} />
                 ))}
               </Bar>
             </BarChart>
@@ -107,8 +107,8 @@ export default function RiskScoring() {
               <RadarChart data={radarData}>
                 <PolarGrid stroke="#1e3050" />
                 <PolarAngleAxis dataKey="subject" tick={{ fill: '#64748b', fontSize: 9 }} />
-                <Radar name="Risk" dataKey="A" stroke={selected.riskScore >= 70 ? '#ef4444' : selected.riskScore >= 40 ? '#f59e0b' : '#10b981'}
-                  fill={selected.riskScore >= 70 ? '#ef444440' : selected.riskScore >= 40 ? '#f59e0b40' : '#10b98140'}
+                <Radar name="Risk" dataKey="A" stroke={selected.riskScore >= 80 ? '#ef4444' : selected.riskScore >= 40 ? '#f59e0b' : '#10b981'}
+                  fill={selected.riskScore >= 80 ? '#ef444440' : selected.riskScore >= 40 ? '#f59e0b40' : '#10b98140'}
                   fillOpacity={0.4} strokeWidth={2} />
               </RadarChart>
             </ResponsiveContainer>

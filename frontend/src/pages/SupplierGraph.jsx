@@ -1,16 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import * as d3 from 'd3'
-import { suppliers, supplyChainLinks, getRiskColor, getRiskLevel } from '../data/dummyData'
+import { getRiskColor, getRiskLevel } from '../lib/riskUtils'
+import useCompanyScope from '../hooks/useCompanyScope'
+import Sk from '../components/Skeleton'
 
 export default function SupplierGraph() {
   const svgRef = useRef(null)
   const containerRef = useRef(null)
   const [selected, setSelected] = useState(null)
   const [filter, setFilter] = useState('all')
+  const { suppliers, links: supplyChainLinks, loadingScope } = useCompanyScope()
 
-  const filteredSuppliers = filter === 'all' ? suppliers : suppliers.filter(s => s.industry.toLowerCase() === filter.toLowerCase())
-  const filteredIds = new Set(filteredSuppliers.map(s => s.id))
-  const filteredLinks = supplyChainLinks.filter(l => filteredIds.has(l.source) && filteredIds.has(l.target))
+  let filteredSuppliers = suppliers
+  let filteredLinks = supplyChainLinks
+
+  if (filter !== 'all') {
+    const baseFilteredIds = new Set(suppliers.filter(s => s.industry?.toLowerCase() === filter.toLowerCase()).map(s => s.id))
+    filteredLinks = supplyChainLinks.filter(l => baseFilteredIds.has(l.source) || baseFilteredIds.has(l.target))
+    const connectedIds = new Set()
+    filteredLinks.forEach(l => {
+      connectedIds.add(l.source)
+      connectedIds.add(l.target)
+    })
+    filteredSuppliers = suppliers.filter(s => connectedIds.has(s.id) || baseFilteredIds.has(s.id))
+  }
 
   useEffect(() => {
     if (!svgRef.current || !containerRef.current) return
@@ -181,6 +194,22 @@ export default function SupplierGraph() {
     return () => simulation.stop()
   }, [filter, filteredSuppliers, filteredLinks])
 
+  if (loadingScope) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="glass-card p-5 h-16 border-l-4 border-l-blue-500 bg-slate-800/50" />
+        <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
+          <div className="xl:col-span-3 space-y-4">
+            <Sk.Card><Sk.ChartBox h="h-[480px]" /></Sk.Card>
+          </div>
+          <div className="space-y-4">
+            <Sk.Card className="h-[480px]" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   const industries = ['all', ...new Set(suppliers.map(s => s.industry))]
 
   // Count dependencies
@@ -240,7 +269,7 @@ export default function SupplierGraph() {
                   <div className={`text-sm font-bold ${selected.riskScore >= 70 ? 'text-red-400' : selected.riskScore >= 40 ? 'text-amber-400' : 'text-emerald-400'}`}>
                     {getRiskLevel(selected.riskScore)} RISK
                   </div>
-                  <div className="text-xs text-slate-500">Tier {selected.tier} Supplier</div>
+                  <div className="text-xs text-slate-500">Tier {selected.tier} Hub</div>
                 </div>
               </div>
 
@@ -282,7 +311,7 @@ export default function SupplierGraph() {
           ) : (
             <div className="glass-card p-5 text-center space-y-2">
               <div className="text-3xl">⬡</div>
-              <p className="text-xs text-slate-400">Click any node to view supplier dependencies and risk breakdown</p>
+              <p className="text-xs text-slate-400">Click any node to view hub connections and risk breakdown</p>
               <p className="text-xs text-slate-600">Drag nodes to rearrange the graph</p>
             </div>
           )}
@@ -291,12 +320,12 @@ export default function SupplierGraph() {
           <div className="glass-card p-4 space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Node Legend</h4>
             {[
-              { label: 'Tier 1 Supplier (T1)', desc: 'Direct supplier', color: 'text-slate-200' },
-              { label: 'Tier 2 Supplier (T2)', desc: 'Sub-supplier', color: 'text-slate-400' },
-              { label: 'Tier 3 Supplier (T3)', desc: 'Raw material / mining', color: 'text-slate-500' },
+              { label: 'Port / Hub (T1)', desc: 'Direct transit hub', color: 'text-slate-200', icon: 'T1' },
+              { label: 'Distribution Center (T2)', desc: 'Inland logistics hub', color: 'text-slate-400', icon: 'T2' },
+              { label: 'Airport / Terminal (T3)', desc: 'Air cargo terminal', color: 'text-slate-500', icon: 'T3' },
             ].map(item => (
               <div key={item.label} className="flex items-start gap-2">
-                <div className="w-5 h-5 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-xs text-white font-bold mt-0.5 flex-shrink-0">T</div>
+                <div className="w-5 h-5 rounded-full bg-slate-700 border border-slate-600 flex items-center justify-center text-[9px] text-white font-bold mt-0.5 flex-shrink-0">{item.icon}</div>
                 <div>
                   <div className={`text-xs font-medium ${item.color}`}>{item.label}</div>
                   <div className="text-xs text-slate-600">{item.desc}</div>

@@ -169,7 +169,7 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
-    return {"message": "Account created.", "user": {"email": user.email, "name": user.name, "company": user.company}}
+    return {"message": "Account created.", "user": {"id": user.id, "email": user.email, "name": user.name, "company": user.company or ""}}
 
 
 @router.post("/login")
@@ -177,7 +177,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == body.email).first()
     if not user or not user.hashed_password or not verify_password(body.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password.")
-    return {"message": "Login successful.", "user": {"email": user.email, "name": user.name, "company": user.company}}
+    return {"message": "Login successful.", "user": {"id": user.id, "email": user.email, "name": user.name, "company": user.company or ""}}
 
 
 @router.post("/google-login")
@@ -197,7 +197,7 @@ def google_login(body: GoogleLoginRequest, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
         db.refresh(user)
-    return {"message": "Google login successful.", "user": {"email": user.email, "name": user.name, "company": user.company or ""}}
+    return {"message": "Google login successful.", "user": {"id": user.id, "email": user.email, "name": user.name, "company": user.company or ""}}
 
 
 @router.post("/forgot-password")

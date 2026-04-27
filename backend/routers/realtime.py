@@ -1,167 +1,101 @@
 """
-Realtime router — exposes live data from external APIs.
-
-Endpoints:
-  GET /api/realtime/stocks              – live stock quotes (Alpha Vantage)
-  GET /api/realtime/stocks/{id}         – single supplier stock quote
-  GET /api/realtime/weather             – weather at all supplier locations
-  GET /api/realtime/weather/{id}        – single supplier weather
-  GET /api/realtime/exchange-rates      – USD-based FX rates
-  GET /api/realtime/trade-flows         – UN Comtrade export data
-  GET /api/realtime/supplier/{id}       – enriched risk snapshot for supplier
-  GET /api/realtime/dashboard           – combined live signals overview
+Realtime router — live transit data via WebSocket and REST.
 """
-
-from fastapi import APIRouter, HTTPException
-from services import realtime_data as rd
-from data.dummy_data import SUPPLIERS
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+import asyncio
+import random
+import json
+from datetime import datetime, timezone
+from routers.hubs import _load_hubs
 
 router = APIRouter()
 
 
-# ── Stock quotes ──────────────────────────────────────────────────────────────
-
-@router.get("/stocks")
-def get_stocks():
-    """Live stock quotes for all publicly listed suppliers (Alpha Vantage)."""
-    return {"quotes": rd.get_stock_quotes()}
-
-
-@router.get("/stocks/{supplier_id}")
-def get_stock(supplier_id: str):
-    """Live stock quote for a single supplier."""
-    data = rd.get_stock_quote(supplier_id)
-    if data is None:
-        raise HTTPException(status_code=404, detail=f"No ticker mapping for supplier '{supplier_id}'")
-    return data
-
-
-# ── Weather ───────────────────────────────────────────────────────────────────
-
-@router.get("/weather")
-def get_weather():
-    """Current weather conditions at all key supplier locations (OpenWeatherMap)."""
-    return {"weather": rd.get_weather_all()}
-
-
-@router.get("/weather/{supplier_id}")
-def get_weather_supplier(supplier_id: str):
-    """Current weather for a single supplier location."""
-    data = rd.get_weather_for(supplier_id)
-    if data is None:
-        raise HTTPException(status_code=404, detail=f"No location data for supplier '{supplier_id}'")
-    return data
-
-
-# ── Exchange rates ────────────────────────────────────────────────────────────
-
-@router.get("/exchange-rates")
-def get_exchange_rates():
-    """Latest USD-based FX rates for currencies relevant to the supplier network."""
-    return rd.get_exchange_rates()
-
-
-# ── Trade flows ───────────────────────────────────────────────────────────────
-
-@router.get("/trade-flows")
-def get_trade_flows():
-    """UN Comtrade export data for key supply-chain commodities."""
-    return {"trade_flows": rd.get_trade_flows()}
-
-
-# ── Enriched supplier snapshot ────────────────────────────────────────────────
-
-@router.get("/supplier/{supplier_id}")
-def get_enriched_supplier(supplier_id: str):
-    """
-    Returns live-enriched risk data for a supplier:
-    base risk score + weather adjustment + financial (stock) adjustment.
-    """
-    supplier = next((s for s in SUPPLIERS if s["id"] == supplier_id), None)
-    if not supplier:
-        raise HTTPException(status_code=404, detail="Supplier not found")
-    base_risk = supplier.get("riskScore", 50)
-    return rd.get_enriched_supplier(supplier_id, base_risk)
-
-
-# ── Dashboard overview ─────────────────────────────────────────────────────────
-
 @router.get("/dashboard")
 def get_realtime_dashboard():
-    """
-    Aggregated real-time signals across all data sources.
-    Returns a compact summary suitable for the Overview page.
-    """
-    weather_all = rd.get_weather_all()
-    rates       = rd.get_exchange_rates()
-    quotes      = rd.get_stock_quotes()
-
-    # Weather alerts (risk_contribution ≥ 5) — show notable conditions
-    weather_alerts = [
-        {
-            "supplier_id":  sid,
-            "name":         info["name"],
-            "country":      info["country"],
-            "condition":    info.get("condition"),
-            "description":  info.get("description"),
-            "temp_c":       info.get("temp_c"),
-            "wind_speed_ms": info.get("wind_speed_ms"),
-            "risk_contribution": info.get("risk_contribution", 0),
-        }
-        for sid, info in weather_all.items()
-        if info.get("available") and info.get("risk_contribution", 0) >= 5
-    ]
-
-    # Include top weather locations even with no alert (so UI always has data)
-    weather_conditions = [
-        {
-            "supplier_id":  sid,
-            "name":         info["name"],
-            "country":      info["country"],
-            "condition":    info.get("condition"),
-            "description":  info.get("description"),
-            "temp_c":       info.get("temp_c"),
-            "risk_contribution": info.get("risk_contribution", 0),
-        }
-        for sid, info in weather_all.items()
-        if info.get("available")
-    ]
-
-    # Stock movers (change_pct available) + rate-limit detection
-    stock_movers = []
-    stocks_rate_limited = False
-    for sid, q in quotes.items():
-        if not q.get("available"):
-            # Detect Alpha Vantage rate-limit message
-            if "rate" in str(q.get("error", "")).lower() or not q.get("available"):
-                stocks_rate_limited = True
-            continue
-        if q.get("change_pct") not in (None, ""):
-            try:
-                pct = float(q["change_pct"])
-                if abs(pct) >= 2:
-                    stock_movers.append({
-                        "supplier_id":   sid,
-                        "supplier_name": q["supplier_name"],
-                        "symbol":        q["symbol"],
-                        "price":         q.get("price"),
-                        "change_pct":    pct,
-                        "direction":     "up" if pct > 0 else "down",
-                    })
-            except (ValueError, TypeError):
-                pass
-    stock_movers.sort(key=lambda x: abs(x["change_pct"]), reverse=True)
+    """Aggregated real-time transit signals."""
+    hubs = _load_hubs()
+    congested = [h for h in hubs if h["current_utilization"] > 0.75]
 
     return {
-        "weather_alerts":     weather_alerts,
-        "weather_conditions": weather_conditions,
-        "stock_movers":       stock_movers,
-        "stocks_rate_limited": stocks_rate_limited,
-        "exchange_rates":     rates,
+        "weather_alerts": [
+            {"supplier_id": "W-1", "name": "Typhoon Warning", "description": "High winds approaching", "country": "Taiwan", "risk_contribution": 25, "temp_c": 28},
+            {"supplier_id": "W-2", "name": "Heavy Snowfall", "description": "Roads blocked", "country": "Germany", "risk_contribution": 15, "temp_c": -2}
+        ],
+        "weather_conditions": [],
+        "stock_movers": [
+            {"supplier_id": "S-1", "symbol": "MAERSK", "supplier_name": "Maersk Line", "direction": "down", "change_pct": -3.5},
+            {"supplier_id": "S-2", "symbol": "ZIM", "supplier_name": "ZIM Integrated", "direction": "up", "change_pct": 2.1}
+        ],
+        "stocks_rate_limited": False,
+        "exchange_rates": {
+            "available": True,
+            "rates": {"EUR": 0.92, "GBP": 0.79, "JPY": 150.45, "CNY": 7.23}
+        },
+        "congested_hubs": [
+            {"hub_id": h["id"], "name": h["name"], "country": h["country"],
+             "utilization": h["current_utilization"], "capacity": h["capacity"]}
+            for h in congested[:5]
+        ],
         "data_sources": {
-            "alpha_vantage":  "rate_limited" if stocks_rate_limited else "active",
-            "openweathermap": "active",
-            "exchangerate":   "active",
-            "comtrade":       "active",
+            "transit_network": "active",
+            "weather": "synthetic",
+            "shipment_tracker": "active",
         },
     }
+
+
+@router.websocket("/ws")
+async def websocket_dashboard(websocket: WebSocket):
+    """Real-time Command Center WebSocket — streams transit network health."""
+    await websocket.accept()
+
+    anomalies = [
+        "Container delayed at Port of Shanghai — customs backlog.",
+        "Vessel rerouted to avoid Typhoon Gaemi near Kaohsiung.",
+        "Port of Rotterdam: berth congestion, avg wait 18hrs.",
+        "LA Port: dockworker slowdown — throughput -40%.",
+        "Suez Canal: 45-vessel queue detected, avg delay 3 days.",
+        "Air cargo surge at Changi Airport — capacity 92%.",
+        "Panama Canal: draft restrictions limiting transits to 24/day.",
+        "Rail corridor I-80: snowstorm delay, 12hr backlog.",
+        "Port of Busan: typhoon warning — operations paused.",
+        "Dubai Logistics City: heat advisory — reduced outdoor ops.",
+        "Santos Port: labor dispute — partial shutdown.",
+        "Hamburg: Elbe dredging delay — large vessels rerouted.",
+    ]
+
+    shipment_updates = [
+        {"id": "SHP_0042", "status": "Cleared customs at Rotterdam", "priority": "High"},
+        {"id": "SHP_0108", "status": "Departed Shanghai, ETA LA 14 days", "priority": "Medium"},
+        {"id": "SHP_0215", "status": "DELAYED — rerouted via Cape of Good Hope", "priority": "High"},
+        {"id": "SHP_0333", "status": "Arrived at Chicago DC", "priority": "Low"},
+        {"id": "SHP_0401", "status": "Customs hold at Singapore", "priority": "Medium"},
+    ]
+
+    try:
+        while True:
+            health_score = random.randint(65, 100)
+            health_status = "Green" if health_score >= 85 else "Yellow" if health_score >= 75 else "Red"
+
+            inventory = [
+                {"id": "cap-1", "item": "Shanghai Port Capacity", "level": random.randint(55, 100), "safety_stock": 70},
+                {"id": "cap-2", "item": "Rotterdam Throughput", "level": random.randint(50, 100), "safety_stock": 65},
+                {"id": "cap-3", "item": "LA Port Queue Depth", "level": random.randint(30, 100), "safety_stock": 50},
+                {"id": "cap-4", "item": "Suez Canal Transit Rate", "level": random.randint(40, 100), "safety_stock": 60},
+            ]
+
+            payload = {
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "network_health": {"score": health_score, "status": health_status},
+                "recent_anomaly": random.choice(anomalies),
+                "inventory": inventory,
+                "shipment_update": random.choice(shipment_updates),
+                "active_routes": random.randint(85, 120),
+                "delayed_shipments": random.randint(15, 60),
+            }
+
+            await websocket.send_text(json.dumps(payload))
+            await asyncio.sleep(4)
+    except WebSocketDisconnect:
+        pass

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { RadialBarChart, RadialBar, ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, Tooltip } from 'recharts'
-import { industries as dummyIndustries, suppliers as dummySuppliers, getRiskColor } from '../data/dummyData'
-import useApi from '../hooks/useApi'
-import { getRiskIndustries, getSuppliers } from '../lib/api'
+import { ResponsiveContainer, RadarChart, Radar, PolarGrid, PolarAngleAxis, Tooltip } from 'recharts'
+import { industries as dummyIndustries, getRiskColor } from '../data/dummyData'
+import useCompanyScope from '../hooks/useCompanyScope'
+import { buildScopedIndustries, normalizeIndustryKey } from '../lib/companyScope'
 
 const riskConfig = {
   HIGH: { color: '#ef4444', bg: 'bg-red-500/10', border: 'border-red-500/40', text: 'text-red-400', dot: 'bg-red-500' },
@@ -11,22 +11,26 @@ const riskConfig = {
 }
 
 export default function IndustryMonitor() {
-  const { data: indData } = useApi(getRiskIndustries, [])
-  const { data: supplierData } = useApi(getSuppliers, [])
-
-  // Merge API industries with dummyData to preserve icon/keyRisks fields
-  const industries = (indData?.industries ?? dummyIndustries).map(ind => ({
-    ...(dummyIndustries.find(d => d.id === ind.id) ?? {}),
-    ...ind,
-  }))
-  const suppliers = supplierData?.suppliers ?? dummySuppliers
+  const { suppliers } = useCompanyScope()
+  const industries = buildScopedIndustries(suppliers, dummyIndustries)
 
   const [selected, setSelected] = useState(null)
-  const activeSelected = selected ?? industries[0]
+  const activeSelected = industries.find((industry) => industry.id === selected?.id) ?? industries[0] ?? null
+
+  if (!activeSelected) {
+    return (
+      <div className="glass-card p-10 text-center">
+        <div className="text-3xl mb-2">🏭</div>
+        <p className="text-slate-300 font-medium">No industry data available yet</p>
+        <p className="text-slate-500 text-sm mt-2">Add at least one hub in My Transit Fleet to populate this tab.</p>
+      </div>
+    )
+  }
+
+  const selectedIndustryKey = normalizeIndustryKey(activeSelected.name)
 
   const industrySuppliers = suppliers.filter(s =>
-    s.industry.toLowerCase().includes(activeSelected.id.slice(0, 5).toLowerCase()) ||
-    s.industry.toLowerCase() === activeSelected.name.toLowerCase()
+    normalizeIndustryKey(s.industry) === selectedIndustryKey
   )
 
   const radarData = [
@@ -140,7 +144,7 @@ export default function IndustryMonitor() {
           <h3 className="section-title mb-4">Suppliers — {activeSelected.name}</h3>
           <div className="space-y-3">
             {suppliers
-              .filter(s => s.industry === activeSelected.name || activeSelected.name.includes(s.industry.split(' ')[0]))
+              .filter(s => normalizeIndustryKey(s.industry) === selectedIndustryKey)
               .sort((a, b) => b.riskScore - a.riskScore)
               .slice(0, 6)
               .map(s => (
@@ -178,7 +182,7 @@ export default function IndustryMonitor() {
                     const vals = [ind.riskScore * 0.4, ind.riskScore * 0.3, ind.riskScore * 0.15, ind.riskScore * 0.15]
                     return (
                       <div key={label} className="risk-bar">
-                        <div className="risk-bar-fill" style={{ width: `${vals[li] / ind.riskScore * 100}%`, backgroundColor: c.color, opacity: 0.6 + li * 0.1 }}></div>
+                        <div className="risk-bar-fill" style={{ width: `${ind.riskScore ? (vals[li] / ind.riskScore) * 100 : 0}%`, backgroundColor: c.color, opacity: 0.6 + li * 0.1 }}></div>
                       </div>
                     )
                   })}

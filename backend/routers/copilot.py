@@ -11,8 +11,9 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from data.dummy_data import SUPPLIERS, INDUSTRIES, ALERTS
-from database import get_db
+from database import SessionLocal, get_db
+from routers.alerts import _disruption_alerts, _predictive_alerts
+from routers.hubs import _load_hubs
 from services.copilot.schemas import CopilotChatRequest, CopilotChatResponse
 from services.copilot.service import copilot_chat_service
 
@@ -23,7 +24,6 @@ load_dotenv()
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GROQ_CHAT_URL = "https://api.groq.com/openai/v1/chat/completions"
-DATASET_COUNTRIES = {supplier["country"].lower() for supplier in SUPPLIERS}
 EXTERNAL_COUNTRY_HINTS = {
     "iran", "iraq", "syria", "afghanistan", "pakistan", "turkey", "egypt", "israel",
     "qatar", "uae", "saudi", "yemen", "lebanon", "jordan", "oman", "bahrain",
@@ -56,11 +56,13 @@ INDUSTRY_ALIASES = {
     "wheat": "Food",
 }
 SUPPLY_CHAIN_KEYWORDS = {
-    "risk", "supplier", "suppliers", "alert", "alerts", "disruption", "mitigation", "inventory",
+    "risk", "hub", "hubs", "route", "routes", "alert", "alerts", "disruption", "mitigation",
     "logistics", "port", "transport", "shipping", "trade", "geopolitical", "resilience",
-    "automotive", "energy", "food", "pharma", "pharmaceutical", "semiconductor", "chip", "factory",
-    "shipment", "shipments", "manufacturing", "network", "procurement", "warehouse", "route",
-    "supply", "chain", "vendor", "vendors", "bottleneck", "sourcing", "delay", "shortage",
+    "shipment", "shipments", "transit", "network", "warehouse", "reroute", "rerouting",
+    "supply", "chain", "bottleneck", "congestion", "delay", "eta", "cargo", "freight",
+    "dashboard", "graph", "chart", "heatmap", "monitor", "simulation", "copilot",
+    "map", "score", "prediction", "spof", "alternative", "alternatives", "lane", "corridor",
+    "ocean", "air", "rail", "road", "container", "vessel", "carrier", "capacity",
 }
 CASUAL_QUERY_PATTERNS = [
     r"^\s*(hi|hello|hey|hii|heyy)\s*[!.?]*\s*$",
@@ -80,32 +82,68 @@ class CopilotQuery(BaseModel):
     context: Optional[str] = None
 
 
+def _live_suppliers() -> list[dict]:
+    return _load_hubs()
+
+
+def _live_alerts() -> list[dict]:
+    db = SessionLocal()
+    try:
+        return _disruption_alerts(db) + _predictive_alerts(db)
+    finally:
+        db.close()
+
+
+def _live_industries() -> list[str]:
+    return sorted({supplier["industry"] for supplier in _live_suppliers()})
+
+
+def _dataset_countries() -> set[str]:
+    return {supplier["country"].lower() for supplier in _live_suppliers() if supplier.get("country")}
+
+
 def analyze_query(query: str) -> dict:
     q = query.lower()
-    suppliers_data = SUPPLIERS
+    suppliers_data = _live_suppliers()
+    alerts_data = _live_alerts()
+
+    if not suppliers_data:
+        return {
+            "topic": "General Analysis",
+            "risk_level": "UNKNOWN",
+            "summary": "No suppliers are available in the current Supabase dataset yet.",
+            "global_risk": 0,
+            "active_alerts": len([alert for alert in alerts_data if alert.get("status") == "active"]),
+            "recommendations": [
+                "Load suppliers into the Supabase suppliers table",
+                "Add route and prediction records for richer analysis",
+            ],
+        }
 
     if any(kw in q for kw in ["semiconductor", "chip", "taiwan", "tsmc", "fab"]):
-        semi_suppliers = [s for s in suppliers_data if s["industry"] == "Semiconductors"]
+        semi_suppliers = [s for s in suppliers_data if "semi" in s["industry"].lower() or "taiwan" in s["country"].lower()]
         high_risk = [s for s in semi_suppliers if s["riskScore"] >= 70]
         return {
-            "topic": "Semiconductors",
+            "topic": "Supplier Cluster Analysis",
             "risk_level": "HIGH",
-            "summary": f"Found {len(high_risk)} high-risk semiconductor suppliers out of {len(semi_suppliers)} total. TSMC (Taiwan) represents the critical chokepoint with 90%+ of sub-5nm chip production.",
-            "key_risks": ["Taiwan geopolitical tension", "Rare earth export controls", "Single fab concentration"],
+            "summary": f"Found {len(high_risk)} elevated-risk suppliers matching your chip or Taiwan-related query out of {len(semi_suppliers)} relevant suppliers in the current Supabase dataset.",
+            "key_risks": ["Supplier concentration", "Country-level disruption exposure", "Lead-time sensitivity"],
             "recommendations": [
-                "Diversify to Samsung Foundry for non-advanced nodes",
-                "Build 90-day chip inventory buffer",
-                "Invest in domestic fab capacity"
+                "Prioritize alternate suppliers for the highest-risk nodes",
+                "Increase safety stock for long lead-time components",
+                "Review route resilience and transit reliability"
             ],
-            "disruption_probability": 74,
+            "disruption_probability": round(sum(s["riskScore"] for s in high_risk) / len(high_risk)) if high_risk else 0,
         }
 
     if any(kw in q for kw in ["risk", "risky", "dangerous", "highest"]):
         top_risk = sorted(suppliers_data, key=lambda x: x["riskScore"], reverse=True)[:5]
+        low = top_risk[-1]["riskScore"] if top_risk else 0
+        high = top_risk[0]["riskScore"] if top_risk else 0
         return {
             "topic": "Top Risk Suppliers",
             "risk_level": "HIGH",
-            "summary": f"Top 5 highest risk suppliers identified with scores ranging from {top_risk[4]['riskScore']} to {top_risk[0]['riskScore']}.",
+            "summary": f"Top {len(top_risk)} highest risk suppliers identified with scores ranging from {low} to {high}.",
             "top_suppliers": [{"name": s["name"], "country": s["country"], "riskScore": s["riskScore"]} for s in top_risk],
             "recommendations": [
                 "Prioritize mitigation for suppliers with risk > 80",
@@ -120,11 +158,11 @@ def analyze_query(query: str) -> dict:
         "risk_level": "ELEVATED" if avg_risk >= 55 else "MODERATE",
         "summary": f"Supply chain analysis complete. Average risk score: {avg_risk:.1f}/100. {sum(1 for s in suppliers_data if s['riskScore'] >= 70)} suppliers in high-risk zone.",
         "global_risk": round(avg_risk),
-        "active_alerts": sum(1 for a in ALERTS if a["status"] == "active"),
+        "active_alerts": sum(1 for a in alerts_data if a["status"] == "active"),
         "recommendations": [
             "Review top 5 highest risk suppliers",
             "Activate alternative supplier protocols for critical SPOFs",
-            "Monitor geopolitical developments in Taiwan and Ukraine"
+            "Monitor route reliability and supplier-specific disruption alerts"
         ],
     }
 
@@ -132,32 +170,34 @@ def analyze_query(query: str) -> dict:
 def build_system_prompt(external_mode: bool = False) -> str:
     if external_mode:
         return (
-            "You are Resilio Supply Chain AI Copilot. "
-            "The user is asking about a geography or entity outside the project's supplier dataset. "
-            "Provide concise, practical supply-chain risk analysis using broad domain knowledge.\n\n"
+            "You are Resilio Transit Logistics AI Copilot. "
+            "The user is asking about a geography or entity outside the project's transit network. "
+            "Provide concise, practical logistics risk analysis using broad domain knowledge.\n\n"
             "RULES:\n"
             "1) Start with heading: External Content\n"
-            "2) Do NOT mention project alert IDs, supplier IDs, or dataset citations.\n"
+            "2) Do NOT mention project alert IDs, hub IDs, or dataset citations.\n"
             "3) Do NOT start with 'Based on the provided dataset'.\n"
             "4) Structure your answer as: Summary → Key Insights → Recommendations.\n"
-        "5) If data is unavailable, say: 'I don't have data for that supplier in your current supply network.'\n"
+        "5) If data is unavailable, say: 'I don't have data for that hub in your current transit network.'\n"
             "6) Use **Summary —**, **Key Insights —**, **Recommendations —** as section headings (each on its own line), with a blank line after each section. Do NOT use ** anywhere else."
         )
 
-    high_risk_count = sum(1 for s in SUPPLIERS if s["riskScore"] >= 70)
-    active_alerts = sum(1 for a in ALERTS if a["status"] == "active")
-    industries = ", ".join(sorted({s["industry"] for s in SUPPLIERS}))
+    suppliers = _live_suppliers()
+    alerts = _live_alerts()
+    high_risk_count = sum(1 for s in suppliers if s["riskScore"] >= 70)
+    active_alerts = sum(1 for a in alerts if a["status"] == "active")
+    industries = ", ".join(_live_industries())
     return (
-        "You are Resilio Supply Chain AI Copilot. Your job is to help users analyze supply chain risks, "
-        "suppliers, disruptions, logistics, and supply network resilience.\n\n"
-        f"Dataset: suppliers={len(SUPPLIERS)}, high_risk={high_risk_count}, "
-        f"active_alerts={active_alerts}, industries={industries}.\n\n"
+        "You are Resilio Transit Logistics AI Copilot. Your job is to help users analyze transit network risks, "
+        "routes, hubs, shipments, disruptions, logistics, and supply chain resilience.\n\n"
+        f"Dataset: transit_hubs={len(suppliers)}, high_risk={high_risk_count}, "
+        f"active_alerts={active_alerts}, hub_types={industries}.\n\n"
         "RULES:\n"
-        "1) Only answer questions related to supply chains, logistics, suppliers, disruptions, risk analysis, "
-        "manufacturing networks, and company supply networks.\n"
-        "2) If supplier data is provided in the prompt, use it to generate the response.\n"
+        "1) Only answer questions related to logistics, transit, routes, hubs, shipments, disruptions, "
+        "rerouting, and supply chain resilience.\n"
+        "2) If hub/route data is provided in the prompt, use it to generate the response.\n"
         "3) NEVER hallucinate data. If data is not available, say: "
-        "'I don't have data for that supplier in your current supply network.'\n"
+        "'I don't have data for that hub in your current transit network.'\n"
         "4) Do NOT start with 'Based on the provided dataset'.\n"
         "5) Always respond clearly and professionally using EXACTLY this format (each heading on its own line, wrapped in **, followed by a blank line, then content, then another blank line before the next heading):\n"
         "**Summary —**\n"
@@ -180,7 +220,7 @@ def detect_target_industries(query: str) -> set[str]:
         if industry:
             detected.add(industry)
 
-    for industry in {item["name"] for item in INDUSTRIES}:
+    for industry in _live_industries():
         if industry.lower() in q:
             detected.add(industry)
 
@@ -203,13 +243,13 @@ def is_supply_chain_query(query: str) -> bool:
     if query_tokens & SUPPLY_CHAIN_KEYWORDS:
         return True
 
-    for supplier in SUPPLIERS:
+    for supplier in _live_suppliers():
         supplier_text = f"{supplier['id']} {supplier['name']} {supplier['industry']} {supplier['country']}".lower()
         supplier_tokens = tokenize_text(supplier_text)
         if query_tokens & supplier_tokens:
             return True
 
-    for alert in ALERTS:
+    for alert in _live_alerts():
         alert_text = f"{alert['id']} {alert['title']} {alert.get('supplier', '')} {alert.get('industry', '')}".lower()
         alert_tokens = tokenize_text(alert_text)
         if query_tokens & alert_tokens:
@@ -246,21 +286,21 @@ def build_local_casual_response(query: str) -> str:
         return "You're welcome! Is there anything else about your supply chain you'd like to explore?"
     if re.match(r"^\s*(what can you do|what do you do|how can you help|your capabilities|help me)\s*[?.!]*\s*$", q):
         return (
-            "I'm your Supply Chain AI Copilot. I can help you with:\n"
-            "- Supplier risk analysis\n"
-            "- Disruption and logistics insights\n"
-            "- Geopolitical supply chain impacts\n"
-            "- Alternative supplier recommendations\n\n"
+            "I'm your Transit Logistics AI Copilot. I can help you with:\n"
+            "- Route and hub risk analysis\n"
+            "- Transit disruption and congestion insights\n"
+            "- Dynamic rerouting recommendations\n"
+            "- Shipment ETA and delay predictions\n\n"
             "What would you like to analyze?"
         )
     if re.match(r"^\s*(who are you|what are you)\s*[?.!]*\s*$", q):
         return (
-            "I'm Resilio Supply Chain AI Copilot — your intelligent assistant for supply chain risk analysis, "
-            "supplier monitoring, and logistics disruption insights. What would you like to explore?"
+            "I'm Resilio Transit Logistics AI Copilot — your intelligent assistant for route risk analysis, "
+            "hub monitoring, and logistics disruption insights. What would you like to explore?"
         )
     return (
-        "Hello! I'm your Supply Chain AI Copilot. "
-        "I can help analyze supplier risks, disruptions, and supply network insights. "
+        "Hello! I'm your Transit Logistics AI Copilot. "
+        "I can help analyze route risks, hub congestion, and transit network insights. "
         "What would you like to analyze?"
     )
 
@@ -284,7 +324,7 @@ def should_allow_external_context(query: str) -> bool:
     if not has_supply_chain_intent:
         return False
 
-    if any(country in q for country in DATASET_COUNTRIES):
+    if any(country in q for country in _dataset_countries()):
         return False
 
     has_external_geo_hint = any(token in EXTERNAL_COUNTRY_HINTS for token in tokens)
@@ -311,7 +351,8 @@ def _score_text_match(query: str, values: list[str]) -> int:
 
 def get_relevant_suppliers(query: str, limit: int = 6, industry_filter: Optional[set[str]] = None) -> list[dict]:
     scored = []
-    for supplier in SUPPLIERS:
+    live_suppliers = _live_suppliers()
+    for supplier in live_suppliers:
         if industry_filter and supplier.get("industry") not in industry_filter:
             continue
         match_score = _score_text_match(
@@ -326,7 +367,7 @@ def get_relevant_suppliers(query: str, limit: int = 6, industry_filter: Optional
     if matched:
         return matched[:limit]
 
-    fallback = sorted(SUPPLIERS, key=lambda s: s.get("riskScore", 0), reverse=True)
+    fallback = sorted(live_suppliers, key=lambda s: s.get("riskScore", 0), reverse=True)
     selected = fallback[:limit]
     return selected
 
@@ -338,8 +379,9 @@ def get_relevant_alerts(
     active_only: bool = False,
     allow_global_fallback: bool = True,
 ) -> list[dict]:
+    live_alerts = _live_alerts()
     scored = []
-    for alert in ALERTS:
+    for alert in live_alerts:
         if active_only and alert.get("status") != "active":
             continue
         if industry_filter and alert.get("industry") not in industry_filter:
@@ -369,7 +411,7 @@ def get_relevant_alerts(
         fallback_local = sorted(scored, key=lambda pair: (pair[1], pair[2]), reverse=True)
         return [item[3] for item in fallback_local[:limit]]
 
-    fallback = sorted(ALERTS, key=lambda a: (a.get("status") == "active", a.get("probability", 0)), reverse=True)
+    fallback = sorted(live_alerts, key=lambda a: (a.get("status") == "active", a.get("probability") or 0), reverse=True)
     selected = fallback[:limit]
     return selected
 
@@ -462,12 +504,13 @@ def build_citation_block(query: str, max_suppliers: int = 2, max_alerts: int = 2
     has_active_alert = any("Alert:" in line and "| status=active |" in line for line in lines)
 
     if not has_supplier:
-        fallback_supplier = sorted(SUPPLIERS, key=lambda s: s["riskScore"], reverse=True)[0]
+        live_suppliers = _live_suppliers()
+        fallback_supplier = sorted(live_suppliers, key=lambda s: s["riskScore"], reverse=True)[0]
         lines.insert(0, format_supplier_citation(fallback_supplier))
     if not has_active_alert:
-        fallback_alerts = [a for a in ALERTS if a.get("status") == "active"]
+        fallback_alerts = [a for a in _live_alerts() if a.get("status") == "active"]
         if fallback_alerts:
-            best_alert = sorted(fallback_alerts, key=lambda a: a.get("probability", 0), reverse=True)[0]
+            best_alert = sorted(fallback_alerts, key=lambda a: a.get("probability") or 0, reverse=True)[0]
             lines.append(format_alert_citation(best_alert))
 
     deduped = []
@@ -806,26 +849,29 @@ async def copilot_chat(req: CopilotChatRequest, db: Session = Depends(get_db)):
 
 @router.get("/insights")
 def get_insights():
-    high_risk_count = sum(1 for s in SUPPLIERS if s["riskScore"] >= 70)
-    critical_alerts = sum(1 for a in ALERTS if a["type"] == "CRITICAL" and a["status"] == "active")
+    hubs = _live_suppliers()
+    alerts = _live_alerts()
+    high_risk_count = sum(1 for h in hubs if h["riskScore"] >= 70)
+    critical_alerts = sum(1 for a in alerts if a["type"] == "CRITICAL" and a["status"] == "active")
+    top_hub = max(hubs, key=lambda h: h.get("riskScore", 0), default=None)
     return {
         "insights": [
             {
-                "title": f"{high_risk_count} high-risk suppliers detected",
+                "title": f"{high_risk_count} congested hubs detected",
                 "severity": "HIGH",
-                "action": "Review and build alternative sourcing strategies",
+                "action": "Review alternative routing and capacity rebalancing",
             },
             {
-                "title": f"{critical_alerts} critical alerts require immediate attention",
+                "title": f"{critical_alerts} critical transit alerts require attention",
                 "severity": "CRITICAL",
-                "action": "Activate emergency response protocols",
+                "action": "Activate rerouting and emergency logistics protocols",
             },
             {
-                "title": "ASML remains single-point-of-failure for all advanced chip production",
+                "title": f"{top_hub['name']} has the highest congestion risk" if top_hub else "Transit monitoring active",
                 "severity": "HIGH",
-                "action": "Develop domestic EUV alternatives — 5-10 year horizon",
+                "action": "Validate alternative hubs and routes for this bottleneck",
             },
         ],
-        "global_risk_score": 70,
-        "risk_trend": "RISING",
+        "global_risk_score": round(sum(h["riskScore"] for h in hubs) / len(hubs)) if hubs else 0,
+        "risk_trend": "RISING" if high_risk_count else "STABLE",
     }

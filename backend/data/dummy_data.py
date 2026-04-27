@@ -100,6 +100,37 @@ SINGLE_POINTS_OF_FAILURE = [
     {"id": "SPOF005", "name": "Gazprom — European Energy", "description": "Supplies 25% of European industrial gas.", "riskScore": 92, "industry": "Energy", "supplierId": "E002", "annualValue": "$240B", "alternativesAvailable": 2, "mitigationScore": 35},
 ]
 
+ALTERNATIVE_SUPPLIERS = [
+    {
+        "id": "ALT_S001",
+        "targetSupplierId": "S001",
+        "targetSupplierName": "TSMC",
+        "alternatives": [
+            {"name": "Intel Foundry Services", "country": "USA", "costIndex": 115, "riskScore": 35, "deliveryWeeks": 18, "reliabilityScore": 82, "transitRisk": "LOW", "notes": "Limited capacity for <5nm nodes"},
+            {"name": "Samsung Foundry", "country": "South Korea", "costIndex": 108, "riskScore": 52, "deliveryWeeks": 14, "reliabilityScore": 88, "transitRisk": "LOW", "notes": "Strong alternative for most nodes"},
+            {"name": "GlobalFoundries", "country": "USA", "costIndex": 102, "riskScore": 28, "deliveryWeeks": 12, "reliabilityScore": 80, "transitRisk": "LOW", "notes": "Mature nodes only (>7nm)"},
+        ],
+    },
+    {
+        "id": "ALT_E004",
+        "targetSupplierId": "E004",
+        "targetSupplierName": "Cobalt Congo",
+        "alternatives": [
+            {"name": "Glencore Zambia", "country": "Zambia", "costIndex": 118, "riskScore": 58, "deliveryWeeks": 8, "reliabilityScore": 72, "transitRisk": "MEDIUM", "notes": "Lower grade ore, partial substitute"},
+            {"name": "Umicore Recycling", "country": "Belgium", "costIndex": 135, "riskScore": 18, "deliveryWeeks": 6, "reliabilityScore": 90, "transitRisk": "LOW", "notes": "Recycled cobalt, limited scale"},
+        ],
+    },
+    {
+        "id": "ALT_P005",
+        "targetSupplierId": "P005",
+        "targetSupplierName": "Chemical Precursors Ltd",
+        "alternatives": [
+            {"name": "BASF Pharma Chem", "country": "Germany", "costIndex": 145, "riskScore": 22, "deliveryWeeks": 10, "reliabilityScore": 94, "transitRisk": "LOW", "notes": "Premium pricing, highest quality"},
+            {"name": "Sigma Pharma India", "country": "India", "costIndex": 98, "riskScore": 48, "deliveryWeeks": 7, "reliabilityScore": 78, "transitRisk": "LOW", "notes": "Cost-effective, needs qualification"},
+        ],
+    },
+]
+
 SIMULATION_SCENARIOS = [
     {"id": "SIM001", "name": "TSMC Taiwan shutdown", "supplierId": "S001", "description": "Complete factory closure due to conflict or disaster", "duration": "3-6 months", "affectedSuppliers": ["S002", "S004", "A001", "A002"], "economicImpact": "$2.1T", "affectedFactories": 847, "recoveryTime": "18-24 months"},
     {"id": "SIM002", "name": "Suez Canal closure", "supplierId": None, "description": "Blocking of Suez Canal for 30+ days", "duration": "1-3 months", "affectedSuppliers": ["P001", "P002", "E001", "A003"], "economicImpact": "$450B", "affectedFactories": 340, "recoveryTime": "3-6 months"},

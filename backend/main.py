@@ -1,15 +1,22 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import suppliers, risk, alerts, simulation, copilot, auth, realtime
+from routers import hubs, risk, alerts, simulation, copilot, auth, realtime, my_chain, predictive, shipments
 from database import engine
 import models
 
-models.Base.metadata.create_all(bind=engine)
+import logging
+
+logger = logging.getLogger("resilio")
+
+try:
+    models.Base.metadata.create_all(bind=engine)
+except Exception as exc:
+    logger.warning("Could not run create_all at startup (will retry on first request): %s", exc)
 
 app = FastAPI(
-    title="Resilio — Supply Chain Resilience & Risk Analyzer API",
-    description="Backend API for supply chain risk analysis, disruption prediction, and AI-powered insights",
-    version="1.0.0",
+    title="Resilio — Smart Supply Chain Logistics API",
+    description="Backend API for transit network risk analysis, shipment tracking, disruption prediction, and dynamic rerouting",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -20,24 +27,30 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(suppliers.router, prefix="/api/suppliers", tags=["Suppliers"])
+app.include_router(hubs.router, prefix="/api/hubs", tags=["Transit Hubs"])
+app.include_router(shipments.router, prefix="/api/shipments", tags=["Shipments"])
 app.include_router(risk.router, prefix="/api/risk", tags=["Risk Analysis"])
 app.include_router(alerts.router, prefix="/api/alerts", tags=["Alerts"])
 app.include_router(simulation.router, prefix="/api/simulation", tags=["Simulation"])
 app.include_router(copilot.router, prefix="/api/copilot", tags=["AI Copilot"])
 app.include_router(auth.router, prefix="/api/auth", tags=["Auth"])
 app.include_router(realtime.router, prefix="/api/realtime", tags=["Real-Time Data"])
+app.include_router(my_chain.router, prefix="/api/my", tags=["My Fleet"])
+app.include_router(predictive.router, prefix="/api/predictive", tags=["Predictive Risk"])
+
+# Keep backward-compatible /api/suppliers alias pointing to hubs
+app.include_router(hubs.router, prefix="/api/suppliers", tags=["Suppliers (Legacy)"])
 
 
 @app.get("/")
 def root():
     return {
-        "app": "Resilio Supply Chain Analyzer",
-        "version": "1.0.0",
+        "app": "Resilio Smart Supply Chain Logistics",
+        "version": "2.0.0",
         "status": "operational",
     }
 
 
 @app.get("/health")
 def health():
-    return {"status": "healthy", "service": "resilio-api"}
+    return {"status": "healthy", "service": "resilio-logistics-api"}

@@ -1,27 +1,24 @@
-import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
-import { alerts } from '../data/dummyData'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-
-const activeAlerts = alerts.filter(a => a.status === 'active').length
+import useScopedAlerts from '../hooks/useScopedAlerts'
 
 const navItems = [
   { path: '/', icon: '▦', label: 'Dashboard', exact: true },
-  { path: '/map', icon: '🌐', label: 'Supply Chain Map' },
-  { path: '/graph', icon: '⬡', label: 'Supplier Graph' },
+  { path: '/my-chain', icon: '⛓', label: 'My Fleet' },
+  { path: '/graph', icon: '⬡', label: 'Transit Network' },
   { path: '/risk-scoring', icon: '◎', label: 'Risk Scoring' },
-  { path: '/prediction', icon: '◈', label: 'Disruption Prediction' },
-  { path: '/spof', icon: '⚠', label: 'Single Point Failure' },
-  { path: '/alternatives', icon: '⟲', label: 'Alt. Suppliers' },
-  { path: '/industries', icon: '⊞', label: 'Industry Monitor' },
-  { path: '/alerts', icon: '🔔', label: 'Alerts', badge: activeAlerts },
+  { path: '/prediction', icon: '◈', label: 'Delay Prediction' },
+  { path: '/spof', icon: '⚠', label: 'Bottleneck Analysis' },
+  { path: '/alternatives', icon: '⟲', label: 'Alt. Routing' },
+  { path: '/alerts', icon: '🔔', label: 'Alerts' },
   { path: '/simulation', icon: '⚙', label: 'Simulation' },
-  { path: '/heatmap', icon: '⬛', label: 'Risk Heatmap' },
   { path: '/copilot', icon: '✦', label: 'AI Copilot' },
 ]
 
 export default function Sidebar() {
   const { user, logout, isAuthenticated } = useAuth()
   const navigate = useNavigate()
+  const { activeAlerts } = useScopedAlerts()
 
   function handleLogout() {
     logout()
@@ -38,7 +35,7 @@ export default function Sidebar() {
           </div>
           <div>
             <div className="text-white font-bold text-sm leading-tight">Resilio</div>
-            <div className="text-slate-500 text-xs leading-tight">Supply Chain AI</div>
+            <div className="text-slate-500 text-xs leading-tight">Transit Logistics AI</div>
           </div>
         </div>
       </div>
@@ -48,7 +45,9 @@ export default function Sidebar() {
         <div className="text-xs font-semibold text-slate-600 uppercase tracking-wider px-3 pb-2 pt-1">
           Analytics
         </div>
-        {navItems.map((item) => (
+        {navItems.map((item) => {
+          const badge = item.path === '/alerts' ? activeAlerts.length : item.badge
+          return (
           <NavLink
             key={item.path}
             to={item.path}
@@ -59,13 +58,14 @@ export default function Sidebar() {
           >
             <span className="text-base w-5 text-center flex-shrink-0">{item.icon}</span>
             <span className="flex-1 text-xs">{item.label}</span>
-            {item.badge > 0 && (
+            {badge > 0 && (
               <span className="bg-red-500 text-white text-xs rounded-full px-1.5 py-0.5 min-w-[18px] text-center leading-none font-semibold">
-                {item.badge}
+                {badge}
               </span>
             )}
           </NavLink>
-        ))}
+          )
+        })}
       </nav>
 
       {/* Footer — Auth Links */}

@@ -1,20 +1,21 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { alerts } from '../data/dummyData'
+import useScopedAlerts from '../hooks/useScopedAlerts'
 
 const pageTitles = {
   '/': 'Dashboard Overview',
-  '/map': 'Global Supply Chain Map',
-  '/graph': 'Multi-Tier Supplier Graph',
+  '/map': 'Global Transit Network Map',
+  '/graph': 'Multi-Tier Hub Network Graph',
   '/risk-scoring': 'AI Risk Scoring',
   '/prediction': 'Disruption Prediction',
-  '/spof': 'Single Point of Failure Detector',
-  '/alternatives': 'Alternative Supplier Recommendations',
-  '/industries': 'National Critical Industry Monitor',
-  '/alerts': 'Real-Time Risk Alerts',
-  '/simulation': 'Supply Chain Simulation',
+  '/spof': 'Network Bottleneck Detector',
+  '/alternatives': 'Alternative Route Recommendations',
+  '/industries': 'Transit Corridor Monitor',
+  '/alerts': 'Real-Time Disruption Alerts',
+  '/simulation': 'Transit Network Simulation',
   '/heatmap': 'Global Risk Heatmap',
-  '/copilot': 'Supply Chain Copilot',
+  '/copilot': 'Transit Logistics Copilot',
+  '/my-chain': 'My Transit Fleet',
 }
 
 export default function Header() {
@@ -22,7 +23,7 @@ export default function Header() {
   const navigate = useNavigate()
   const [showAlerts, setShowAlerts] = useState(false)
   const title = pageTitles[location.pathname] || 'Resilio'
-  const activeAlerts = alerts.filter(a => a.status === 'active')
+  const { activeAlerts } = useScopedAlerts()
 
   const alertColors = {
     CRITICAL: 'border-l-red-500 bg-red-500/5',

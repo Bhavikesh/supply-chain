@@ -9,16 +9,16 @@ import PasswordStrength from '../components/auth/PasswordStrength'
 import { supabase } from '../lib/supabaseClient'
 
 const FEATURES = [
-    { icon: Globe, title: 'Global Supply Chain Network Mapping', desc: 'Real-time visibility across 190+ countries and 50,000+ suppliers' },
-    { icon: Activity, title: 'AI Risk Scoring for Suppliers', desc: 'Machine-learning models score disruption likelihood in seconds' },
-    { icon: AlertTriangle, title: 'Disruption Prediction using AI', desc: 'Forecast bottlenecks up to 30 days before they impact operations' },
+    { icon: Globe, title: 'Global Transit Network Mapping', desc: 'Real-time visibility across 190+ countries and 60+ transit hubs' },
+    { icon: Activity, title: 'AI Risk Scoring for Routes', desc: 'ML models score congestion and disruption risk in real-time' },
+    { icon: AlertTriangle, title: 'Disruption Prediction using AI', desc: 'Forecast bottlenecks up to 30 days before they impact logistics' },
 ]
 
 const ROLES = [
-    'Supply Chain Manager',
+    'Logistics Manager',
     'Risk Analyst',
-    'Government Analyst',
-    'Researcher',
+    'Operations Lead',
+    'Fleet Coordinator',
 ]
 
 const COUNTRIES = [
@@ -180,11 +180,11 @@ export default function SignUp() {
                         <h1 className="text-4xl font-bold text-white leading-tight mb-4">
                             Start Monitoring<br />
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">
-                                Supply Chain Risk
+                                Transit Logistics Risk
                             </span>
                         </h1>
                         <p className="text-slate-400 text-base leading-relaxed max-w-md">
-                            Join governments and Fortune 500 companies using Resilio to predict disruptions and protect their supply chains.
+                            Join enterprises using Resilio to predict transit disruptions and dynamically optimize routes.
                         </p>
                     </motion.div>
                 </div>
@@ -243,7 +243,7 @@ export default function SignUp() {
                     <div className="bg-slate-900/80 backdrop-blur-xl border border-slate-700/50 rounded-2xl p-8 shadow-2xl shadow-black/40">
                         <div className="mb-6">
                             <h2 className="text-2xl font-bold text-white">Create your account</h2>
-                            <p className="text-slate-400 text-sm mt-1">Start monitoring supply chain risks globally</p>
+                            <p className="text-slate-400 text-sm mt-1">Start monitoring transit logistics risks globally</p>
                         </div>
 
                         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

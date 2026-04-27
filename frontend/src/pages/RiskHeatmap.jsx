@@ -3,6 +3,9 @@ import { MapContainer, TileLayer, CircleMarker, Tooltip, LayerGroup } from 'reac
 import { heatmapRegions as dummyHeatmapRegions } from '../data/dummyData'
 import useApi from '../hooks/useApi'
 import { getRiskHeatmap } from '../lib/api'
+import useCompanyScope from '../hooks/useCompanyScope'
+import { getScopedHeatmapRegions } from '../lib/companyScope'
+import Sk from '../components/Skeleton'
 
 const getHeatColor = (intensity) => {
   if (intensity >= 0.8) return '#ef4444'
@@ -23,9 +26,28 @@ const getRiskLabel = (intensity) => {
 export default function RiskHeatmap() {
   const [selected, setSelected] = useState(null)
   const [overlayType, setOverlayType] = useState('overall')
+  const { suppliers, loadingScope } = useCompanyScope()
 
   const { data } = useApi(getRiskHeatmap, [])
-  const heatmapRegions = data?.regions ?? dummyHeatmapRegions
+
+  if (loadingScope) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="glass-card p-5 h-16 border-l-4 border-l-orange-500 bg-slate-800/50" />
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 space-y-4">
+            <Sk.Card><Sk.ChartBox h="h-[520px]" /></Sk.Card>
+          </div>
+          <div className="space-y-4">
+            <Sk.Card className="h-64" />
+            <Sk.Card className="h-32" />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const heatmapRegions = getScopedHeatmapRegions(data?.regions ?? dummyHeatmapRegions, suppliers)
 
   const sortedRegions = [...heatmapRegions].sort((a, b) => b.intensity - a.intensity)
 

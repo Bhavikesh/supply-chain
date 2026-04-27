@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react'
 import { MapContainer, TileLayer, CircleMarker, Tooltip, LayerGroup, Polyline } from 'react-leaflet'
 import { suppliers, ports, transportRoutes, getRiskColor, getRiskLevel } from '../data/dummyData'
+import useCompanyScope from '../hooks/useCompanyScope'
+import { getScopedPorts, getScopedRoutes } from '../lib/companyScope'
+import Sk from '../components/Skeleton'
 
 const portPositions = {
   PT001: [31.23, 121.47],
@@ -20,10 +23,32 @@ export default function SupplyChainMap() {
   const [selected, setSelected] = useState(null)
   const [filter, setFilter] = useState('all')
   const [mapLayer, setMapLayer] = useState('suppliers')
+  const { suppliers: scopedSuppliers, loadingScope } = useCompanyScope()
 
-  const filtered = filter === 'all' ? suppliers : suppliers.filter(s => s.industry.toLowerCase() === filter.toLowerCase())
+  if (loadingScope) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="glass-card p-5 h-16 border-l-4 border-l-emerald-500 bg-slate-800/50" />
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 space-y-4">
+            <Sk.Card><Sk.ChartBox h="h-[520px]" /></Sk.Card>
+          </div>
+          <div className="space-y-4">
+            <Sk.Card className="h-64" />
+            <Sk.Card className="h-32" />
+            <Sk.Card className="h-20" />
+          </div>
+        </div>
+      </div>
+    )
+  }
 
-  const industries = ['all', ...new Set(suppliers.map(s => s.industry))]
+  const scopedPorts = getScopedPorts(ports, scopedSuppliers)
+  const scopedRoutes = getScopedRoutes(transportRoutes, scopedPorts)
+
+  const filtered = filter === 'all' ? scopedSuppliers : scopedSuppliers.filter(s => s.industry.toLowerCase() === filter.toLowerCase())
+
+  const industries = ['all', ...new Set(scopedSuppliers.map(s => s.industry))]
 
   return (
     <div className="space-y-4">
@@ -105,7 +130,7 @@ export default function SupplyChainMap() {
             {/* Port markers */}
             {(mapLayer === 'ports' || mapLayer === 'routes') && (
               <LayerGroup>
-                {ports.map(port => (
+                {scopedPorts.map(port => (
                   <CircleMarker
                     key={port.id}
                     center={[port.lat, port.lng]}
@@ -129,7 +154,7 @@ export default function SupplyChainMap() {
             {/* Transport routes */}
             {mapLayer === 'routes' && (
               <LayerGroup>
-                {routeLines.map(route => (
+                {routeLines.filter(route => scopedRoutes.some((item) => item.id === route.id)).map(route => (
                   <Polyline
                     key={route.id}
                     positions={route.positions}
@@ -232,7 +257,7 @@ export default function SupplyChainMap() {
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-slate-500">Active ports</span>
-                <span className="text-cyan-400 font-medium">{ports.length}</span>
+                <span className="text-cyan-400 font-medium">{scopedPorts.length}</span>
               </div>
             </div>
           </div>
@@ -240,7 +265,7 @@ export default function SupplyChainMap() {
           {/* Port Status */}
           <div className="glass-card p-4 space-y-2">
             <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Port Status</h4>
-            {ports.map(port => (
+            {scopedPorts.map(port => (
               <div key={port.id} className="flex items-center gap-2">
                 <div className={`w-2 h-2 rounded-full flex-shrink-0 ${
                   port.congestionLevel === 'HIGH' ? 'bg-red-400' :

@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, Tooltip } from 'recharts'
-import { suppliers as dummySuppliers, getRiskColor, getRiskLevel } from '../data/dummyData'
-import useApi from '../hooks/useApi'
-import { getSuppliers } from '../lib/api'
+import { getRiskColor, getRiskLevel } from '../lib/riskUtils'
+import useCompanyScope from '../hooks/useCompanyScope'
+import Sk from '../components/Skeleton'
 
 function ScoreGauge({ score, size = 96 }) {
   const cx = size / 2
@@ -81,8 +81,7 @@ export default function RiskScoring() {
   const [filterIndustry, setFilterIndustry] = useState('all')
   const [search, setSearch] = useState('')
 
-  const { data } = useApi(getSuppliers, [])
-  const suppliers = data?.suppliers ?? dummySuppliers
+  const { suppliers, loadingScope } = useCompanyScope()
 
   const industries = ['all', ...new Set(suppliers.map(s => s.industry))]
 
@@ -126,16 +125,39 @@ export default function RiskScoring() {
     { subject: 'Concentration', A: concentrationScore(selected.concentration) },
   ] : []
 
+  // ── Skeleton while company scope loads ──────────────────────────────────
+  if (loadingScope) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="grid grid-cols-4 gap-3">
+          {[1,2,3,4].map(i => <Sk.StatCard key={i} />)}
+        </div>
+        <div className="glass-card px-5 py-3 h-12 bg-slate-800/50" />
+        <div className="grid grid-cols-3 gap-4">
+          <div className="col-span-2 glass-card overflow-hidden">
+            <table className="data-table w-full">
+              <thead><tr>{['','Hub','Tier','Geo','Climate','Transport','Financial','Overall'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+              <tbody>{[1,2,3,4,5,6,7,8].map(i => <Sk.TableRow key={i} cols={8} />)}</tbody>
+            </table>
+          </div>
+          <div className="space-y-3">
+            <Sk.Card><Sk.ChartBox h="h-64" /></Sk.Card>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
 
       {/* Summary cards */}
       <div className="grid grid-cols-4 gap-3">
         {[
-          { label: 'Total Suppliers', value: stats.total, sub: `${stats.countries} countries`, color: 'text-blue-400' },
+          { label: 'Total Hubs', value: stats.total, sub: `${stats.countries} countries`, color: 'text-blue-400' },
           { label: 'High Risk', value: stats.high, sub: 'Score ≥ 70', color: 'text-red-400' },
           { label: 'Avg Risk Score', value: stats.avg, sub: getRiskLevel(stats.avg) + ' RISK', color: stats.avg >= 70 ? 'text-red-400' : stats.avg >= 40 ? 'text-amber-400' : 'text-emerald-400' },
-          { label: 'Stable Suppliers', value: stats.low, sub: 'Score < 40', color: 'text-emerald-400' },
+          { label: 'Stable Hubs', value: stats.low, sub: 'Score < 40', color: 'text-emerald-400' },
         ].map(card => (
           <div key={card.label} className="glass-card p-4">
             <div className="text-xs text-slate-500 mb-1">{card.label}</div>
@@ -166,7 +188,7 @@ export default function RiskScoring() {
       <div className="flex items-center gap-3 flex-wrap">
         <input
           type="text"
-          placeholder="Search suppliers..."
+          placeholder="Search hubs..."
           value={search}
           onChange={e => setSearch(e.target.value)}
           className="input-field w-48"
@@ -185,7 +207,7 @@ export default function RiskScoring() {
           <option value="transportRisk">Sort: Transport</option>
           <option value="financialStability">Sort: Financial Stability</option>
         </select>
-        <div className="ml-auto text-xs text-slate-500">{filtered.length} of {stats.total} suppliers</div>
+        <div className="ml-auto text-xs text-slate-500">{filtered.length} of {stats.total} hubs</div>
       </div>
 
       <div className="grid grid-cols-3 gap-4">
@@ -197,7 +219,7 @@ export default function RiskScoring() {
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Supplier</th>
+                  <th>Hub</th>
                   <th>Tier</th>
                   <th>Geopolitical</th>
                   <th>Climate</th>
@@ -372,10 +394,10 @@ export default function RiskScoring() {
                 <div className="text-xs font-semibold text-blue-400 mb-2">AI Risk Insight</div>
                 <p className="text-xs text-slate-400 leading-relaxed">
                   {selected.riskScore >= 70
-                    ? `${selected.name} presents CRITICAL supply chain exposure. Recommend immediate alternative sourcing strategy and 90-day safety stock buildup.`
+                    ? `${selected.name} presents CRITICAL transit network exposure. Recommend immediate alternative routing strategy and pre-positioning cargo at backup hubs.`
                     : selected.riskScore >= 40
                     ? `${selected.name} shows moderate risk. Monitor geopolitical developments and consider dual-sourcing for key components.`
-                    : `${selected.name} is a stable, low-risk supplier. Continue standard monitoring cadence with quarterly reviews.`
+                    : `${selected.name} is a stable, low-risk hub. Continue standard monitoring cadence with quarterly reviews.`
                   }
                 </p>
               </div>

@@ -6,13 +6,34 @@ async function fetchJSON(path, opts = {}) {
   return res.json()
 }
 
-// ── Suppliers ─────────────────────────────────────────────────────────────────
+// ── Transit Hubs (legacy alias: suppliers) ────────────────────────────────────
 export const getSuppliers = (params = {}) => {
   const q = new URLSearchParams(
     Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))
   ).toString()
-  return fetchJSON(`/api/suppliers/${q ? '?' + q : ''}`)
+  return fetchJSON(`/api/hubs/${q ? '?' + q : ''}`)
 }
+export const getHubs = getSuppliers
+
+export const getSupplierAlternatives = (params = {}) => {
+  const q = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))
+  ).toString()
+  return fetchJSON(`/api/hubs/stats/alternatives${q ? '?' + q : ''}`)
+}
+
+export const getRoutes = () => fetchJSON('/api/hubs/routes')
+export const getHubStats = () => fetchJSON('/api/hubs/stats/summary')
+
+// ── Shipments ─────────────────────────────────────────────────────────────────
+export const getShipments = (params = {}) => {
+  const q = new URLSearchParams(
+    Object.fromEntries(Object.entries(params).filter(([, v]) => v != null))
+  ).toString()
+  return fetchJSON(`/api/shipments/${q ? '?' + q : ''}`)
+}
+export const getShipmentStats = () => fetchJSON('/api/shipments/stats')
+export const getShipment = (id) => fetchJSON(`/api/shipments/${id}`)
 
 // ── Risk ──────────────────────────────────────────────────────────────────────
 export const getRiskScores = (industry) =>
@@ -22,6 +43,13 @@ export const getRiskIndustries = () => fetchJSON('/api/risk/industries')
 export const getRiskTrend = () => fetchJSON('/api/risk/trend')
 export const getRiskPrediction = () => fetchJSON('/api/risk/prediction')
 export const getRiskHeatmap = () => fetchJSON('/api/risk/heatmap')
+
+// ── Predictive Risk ───────────────────────────────────────────────────────────
+export const getPredictiveOverview = (supplierIds = []) => {
+  const q = new URLSearchParams()
+  if (supplierIds.length) q.set('supplier_ids', supplierIds.join(','))
+  return fetchJSON(`/api/predictive/overview${q.toString() ? `?${q}` : ''}`)
+}
 
 // ── Alerts ────────────────────────────────────────────────────────────────────
 export const getAlerts = (params = {}) => {
@@ -33,6 +61,7 @@ export const getAlerts = (params = {}) => {
 
 // ── Simulation ────────────────────────────────────────────────────────────────
 export const getSimulationScenarios = () => fetchJSON('/api/simulation/scenarios')
+export const getSimulationNetwork = () => fetchJSON('/api/simulation/network')
 export const runSimulationAPI = (body) =>
   fetchJSON('/api/simulation/run', {
     method: 'POST',
@@ -40,6 +69,13 @@ export const runSimulationAPI = (body) =>
     body: JSON.stringify(body),
   })
 export const getSPOF = () => fetchJSON('/api/simulation/spof')
+
+export const findAlternativeRoute = (body) =>
+  fetchJSON('/api/simulation/reroute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
 
 // ── Copilot ───────────────────────────────────────────────────────────────────
 export const queryCopilot = (query, context) =>
@@ -105,8 +141,44 @@ export const queryCopilotStream = async (query, context, handlers = {}) => {
 
 // ── Realtime ──────────────────────────────────────────────────────────────────
 export const getRealtimeDashboard = () => fetchJSON('/api/realtime/dashboard')
-export const getRealtimeWeather = () => fetchJSON('/api/realtime/weather')
-export const getRealtimeStocks = () => fetchJSON('/api/realtime/stocks')
-export const getExchangeRates = () => fetchJSON('/api/realtime/exchange-rates')
-export const getTradeFlows = () => fetchJSON('/api/realtime/trade-flows')
-export const getEnrichedSupplier = (id) => fetchJSON(`/api/realtime/supplier/${id}`)
+
+// ── My Fleet (formerly My Supply Chain) ──────────────────────────────────────
+export const getMyChain = (email, profile = {}) => {
+  const params = new URLSearchParams({ email })
+  if (profile.name) params.set('name', profile.name)
+  if (profile.company) params.set('company', profile.company)
+  return fetchJSON(`/api/my/chain?${params}`)
+}
+
+export const addToMyChain = (email, supplierId, profile = {}) =>
+  fetchJSON('/api/my/chain/suppliers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email,
+      name: profile.name || '',
+      company: profile.company || '',
+      supplier_id: supplierId,
+    }),
+  })
+
+export const updateChainSupplierStatus = (supplierId, email, status) =>
+  fetchJSON(`/api/my/chain/suppliers/${supplierId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, status }),
+  })
+
+export const removeFromMyChain = (supplierId, email) =>
+  fetchJSON(`/api/my/chain/suppliers/${supplierId}?email=${encodeURIComponent(email)}`, {
+    method: 'DELETE',
+  })
+
+export const searchCatalog = (email, q = '', industry = '', profile = {}) => {
+  const params = new URLSearchParams({ email })
+  if (profile.name) params.set('name', profile.name)
+  if (profile.company) params.set('company', profile.company)
+  if (q) params.set('q', q)
+  if (industry) params.set('industry', industry)
+  return fetchJSON(`/api/my/catalog?${params}`)
+}

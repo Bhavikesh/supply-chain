@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { Mail, Lock, Shield, Globe, Activity, AlertTriangle, ChevronRight } from 'lucide-react'
@@ -6,31 +6,39 @@ import toast, { Toaster } from 'react-hot-toast'
 import WorldMapBackground from '../components/auth/WorldMapBackground'
 import AuthInput from '../components/auth/AuthInput'
 import { supabase } from '../lib/supabaseClient'
+import { useAuth } from '../context/AuthContext'
 
 const FEATURES = [
     {
         icon: Globe,
-        title: 'Global Supply Chain Network Mapping',
-        desc: 'Real-time visibility across 190+ countries and 50,000+ suppliers',
+        title: 'Global Transit Network Mapping',
+        desc: 'Real-time visibility across 190+ countries and 60+ transit hubs',
     },
     {
         icon: Activity,
-        title: 'AI Risk Scoring for Suppliers',
-        desc: 'Machine-learning models score disruption likelihood in seconds',
+        title: 'AI Risk Scoring for Routes',
+        desc: 'ML models score congestion and disruption risk in real-time',
     },
     {
         icon: AlertTriangle,
         title: 'Disruption Prediction using AI',
-        desc: 'Forecast bottlenecks up to 30 days before they impact operations',
+        desc: 'Forecast bottlenecks up to 30 days before they impact logistics',
     },
 ]
 
 export default function SignIn() {
     const navigate = useNavigate()
     const location = useLocation()
+    const { isAuthenticated, isLoading } = useAuth()
     const [form, setForm] = useState({ email: '', password: '' })
     const [loading, setLoading] = useState(false)
     const [errors, setErrors] = useState({})
+
+    useEffect(() => {
+        if (isLoading || !isAuthenticated) return
+        const from = location.state?.from?.pathname || '/'
+        navigate(from, { replace: true })
+    }, [isAuthenticated, isLoading, location.state, navigate])
 
     function set(field) {
         return e => {
@@ -132,13 +140,13 @@ export default function SignIn() {
                             <span className="text-xs font-semibold text-blue-300 uppercase tracking-widest">Live Risk Intelligence</span>
                         </div>
                         <h1 className="text-4xl font-bold text-white leading-tight mb-4">
-                            Supply Chain<br />
+                            Resilient Logistics<br />
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-400">
-                                Resilience Platform
+                                & Route Optimization
                             </span>
                         </h1>
                         <p className="text-slate-400 text-base leading-relaxed max-w-md">
-                            Predict disruptions before they happen and monitor supplier risks globally — powered by AI.
+                            Predict transit disruptions before they happen and dynamically reroute shipments — powered by AI.
                         </p>
                     </motion.div>
                 </div>
