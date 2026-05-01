@@ -21,11 +21,18 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"],
+    allow_origins=[
+        "https://supply-chain-01.vercel.app",
+        "https://supply-chain-01.vercel.app/",
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_origin_regex="https://.*\.vercel\.app",  # 🔥 VERY IMPORTANT
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 app.include_router(hubs.router, prefix="/api/hubs", tags=["Transit Hubs"])
 app.include_router(shipments.router, prefix="/api/shipments", tags=["Shipments"])
@@ -54,3 +61,10 @@ def root():
 @app.get("/health")
 def health():
     return {"status": "healthy", "service": "resilio-logistics-api"}
+
+
+if __name__ == "__main__":
+    import uvicorn
+    import os
+    port = int(os.environ.get("PORT", 10000))
+    uvicorn.run(app, host="0.0.0.0", port=port)

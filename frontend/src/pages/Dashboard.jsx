@@ -49,9 +49,9 @@ export default function Dashboard() {
   useEffect(() => {
     // Only connect if user is loaded to avoid unnecessary connects on login screen
     if (!user?.email) return
-    const wsUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' 
-      ? 'ws://localhost:8000/api/realtime/ws' 
-      : `wss://${window.location.host}/api/realtime/ws`;
+    const baseApiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+    const wsUrl = baseApiUrl.replace(/^http/, 'ws') + '/api/realtime/ws';
+
       
     const ws = new WebSocket(wsUrl)
     ws.onmessage = (event) => {

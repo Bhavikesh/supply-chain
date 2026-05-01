@@ -41,7 +41,16 @@ export function AuthProvider({ children }) {
             const currentSession = data?.session || null
             setSession(currentSession)
             setUser(mapSupabaseUser(currentSession?.user))
+            
+            // Sync token for API client
+            if (currentSession?.access_token) {
+                localStorage.setItem('token', currentSession.access_token)
+            } else {
+                localStorage.removeItem('token')
+            }
+            
             setIsLoading(false)
+
         }
 
         initSession()
@@ -51,8 +60,17 @@ export function AuthProvider({ children }) {
         } = supabase.auth.onAuthStateChange((_event, nextSession) => {
             setSession(nextSession)
             setUser(mapSupabaseUser(nextSession?.user))
+            
+            // Sync token for API client
+            if (nextSession?.access_token) {
+                localStorage.setItem('token', nextSession.access_token)
+            } else {
+                localStorage.removeItem('token')
+            }
+            
             setIsLoading(false)
         })
+
 
         return () => {
             mounted = false
